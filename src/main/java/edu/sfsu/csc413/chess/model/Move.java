@@ -1,46 +1,87 @@
 package edu.sfsu.csc413.chess.model;
 
 /**
- * A single move: which piece went where, and what happened as a result.
- *
- * <p>A move records enough information to be <em>undone</em>. That is why
- * {@code captured} is stored here rather than being recomputed later — once the
- * move has been applied, the board no longer knows what used to stand on the
- * destination square. In Week 10 this record becomes the payload of the Command
- * pattern, and {@code captured} is exactly what makes {@code undo()} possible.
- *
- * <p>Fields other than {@code from}, {@code to}, and {@code moved} are optional:
- * {@code captured} and {@code promotesTo} are {@code null} when they do not
- * apply. Use the static factory methods below rather than the canonical
- * constructor; they read better at the call site and document intent.
- *
- * @param from        the square the piece left
- * @param to          the square the piece arrived on
- * @param moved       the piece that moved
- * @param captured    the piece removed by this move, or null for a quiet move
- * @param promotesTo  the type a pawn became, or null if this is not a promotion
+ * A single chess move, including special-move information needed for apply
+ * and undo.
  */
-public record Move(Position from, Position to, Piece moved, Piece captured, PieceType promotesTo) {
+public record Move(
+        Position from,
+        Position to,
+        Piece moved,
+        Piece captured,
+        PieceType promotesTo,
+        Special special) {
+
+    public enum Special {
+        NONE,
+        CASTLE_KINGSIDE,
+        CASTLE_QUEENSIDE,
+        EN_PASSANT
+    }
 
     /**
-     * A move to an empty square.
+     * Compatibility constructor for ordinary moves and existing tests.
      */
+    public Move(
+            Position from,
+            Position to,
+            Piece moved,
+            Piece captured,
+            PieceType promotesTo) {
+        this(from, to, moved, captured, promotesTo, Special.NONE);
+    }
+
     public static Move quiet(Position from, Position to, Piece moved) {
         return new Move(from, to, moved, null, null);
     }
 
-    /**
-     * A move that removes an enemy piece from the destination square.
-     */
-    public static Move capture(Position from, Position to, Piece moved, Piece captured) {
+    public static Move capture(
+            Position from,
+            Position to,
+            Piece moved,
+            Piece captured) {
         return new Move(from, to, moved, captured, null);
     }
 
-    /**
-     * A pawn reaching the far rank and becoming {@code promotesTo}.
-     */
-    public static Move promotion(Position from, Position to, Piece moved, Piece captured, PieceType promotesTo) {
+    public static Move promotion(
+            Position from,
+            Position to,
+            Piece moved,
+            Piece captured,
+            PieceType promotesTo) {
         return new Move(from, to, moved, captured, promotesTo);
+    }
+
+    public static Move castle(
+            Position from,
+            Position to,
+            Piece king,
+            boolean kingSide) {
+        return new Move(
+                from,
+                to,
+                king,
+                null,
+                null,
+                kingSide
+                        ? Special.CASTLE_KINGSIDE
+                        : Special.CASTLE_QUEENSIDE
+        );
+    }
+
+    public static Move enPassant(
+            Position from,
+            Position to,
+            Piece capturingPawn,
+            Piece capturedPawn) {
+        return new Move(
+                from,
+                to,
+                capturingPawn,
+                capturedPawn,
+                null,
+                Special.EN_PASSANT
+        );
     }
 
     public boolean isCapture() {
@@ -51,10 +92,23 @@ public record Move(Position from, Position to, Piece moved, Piece captured, Piec
         return promotesTo != null;
     }
 
-    /**
-     * This move in the long algebraic notation the console UI reads and writes,
-     * e.g. {@code "e2e4"} or {@code "e7e8q"} for a promotion.
-     */
+    public boolean isCastle() {
+        return special == Special.CASTLE_KINGSIDE
+                || special == Special.CASTLE_QUEENSIDE;
+    }
+
+    public boolean isKingSideCastle() {
+        return special == Special.CASTLE_KINGSIDE;
+    }
+
+    public boolean isQueenSideCastle() {
+        return special == Special.CASTLE_QUEENSIDE;
+    }
+
+    public boolean isEnPassant() {
+        return special == Special.EN_PASSANT;
+    }
+
     @Override
     public String toString() {
         String result = from.toString() + to.toString();

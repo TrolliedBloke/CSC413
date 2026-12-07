@@ -5,6 +5,7 @@ import edu.sfsu.csc413.chess.model.Color;
 import edu.sfsu.csc413.chess.model.Move;
 import edu.sfsu.csc413.chess.model.Piece;
 import edu.sfsu.csc413.chess.model.Position;
+import edu.sfsu.csc413.chess.model.PieceType;
 import java.util.ArrayList;
 
 import java.util.List;
@@ -57,6 +58,157 @@ public final class MoveGenerator {
     }
 
     return legalMoves;
+}
+/**
+ * Generates legal moves using the complete game state.
+ */
+public static List<Move> legalMoves(Game game) {
+    List<Move> legalMoves = new ArrayList<>();
+
+    for (Move move : pseudoLegalMoves(game)) {
+        game.board().apply(move);
+
+        boolean leavesKingInCheck =
+                isInCheck(game.board(), game.sideToMove());
+
+        game.board().undo(move);
+
+        if (!leavesKingInCheck) {
+            legalMoves.add(move);
+        }
+    }
+
+    return legalMoves;
+}
+
+/**
+ * Normal piece moves plus castling moves.
+ */
+private static List<Move> pseudoLegalMoves(Game game) {
+    List<Move> moves = new ArrayList<>();
+
+    moves.addAll(pseudoLegalMoves(game.board(), game.sideToMove()));
+    moves.addAll(castlingMoves(game));
+    moves.addAll(enPassantMoves(game));
+
+    return moves;
+}
+private static List<Move> enPassantMoves(Game game) {
+    List<Move> moves = new ArrayList<>();
+
+    Position target = game.enPassantTarget();
+
+    if (target == null) {
+        return moves;
+    }
+
+    Board board = game.board();
+    Color color = game.sideToMove();
+    int direction = color.pawnDirection();
+    int pawnRank = target.rank() - direction;
+
+    if (!Position.isOnBoard(target.file(), pawnRank)) {
+        return moves;
+    }
+
+    for (int fileOffset : new int[] {-1, 1}) {
+        int pawnFile = target.file() + fileOffset;
+
+        if (!Position.isOnBoard(pawnFile, pawnRank)) {
+            continue;
+        }
+
+        Position pawnPosition = new Position(pawnFile, pawnRank);
+        Position capturedPosition = new Position(target.file(), pawnRank);
+
+        Piece pawn = board.pieceAt(pawnPosition);
+        Piece capturedPawn = board.pieceAt(capturedPosition);
+
+        if (pawn != null
+                && pawn.type() == PieceType.PAWN
+                && pawn.color() == color
+                && capturedPawn != null
+                && capturedPawn.type() == PieceType.PAWN
+                && capturedPawn.color() != color
+                && board.isEmpty(target)) {
+
+            moves.add(Move.enPassant(
+                    pawnPosition,
+                    target,
+                    pawn,
+                    capturedPawn
+            ));
+        }
+    }
+
+    return moves;
+}
+
+private static List<Move> castlingMoves(Game game) {
+    List<Move> moves = new ArrayList<>();
+
+    Board board = game.board();
+    Color color = game.sideToMove();
+    Color opponent = color.opposite();
+
+    int homeRank = color == Color.WHITE ? 0 : 7;
+    Position kingFrom = new Position(4, homeRank);
+    Piece king = board.pieceAt(kingFrom);
+
+    if (king == null
+            || king.type() != PieceType.KING
+            || king.color() != color
+            || isInCheck(board, color)) {
+        return moves;
+    }
+
+    // King-side castling: e1g1 or e8g8.
+    if (game.canCastleKingSide(color)
+            && isCorrectRook(board, 7, homeRank, color)
+            && board.isEmpty(new Position(5, homeRank))
+            && board.isEmpty(new Position(6, homeRank))
+            && !isAttacked(board, new Position(5, homeRank), opponent)
+            && !isAttacked(board, new Position(6, homeRank), opponent)) {
+
+        moves.add(Move.castle(
+                kingFrom,
+                new Position(6, homeRank),
+                king,
+                true
+        ));
+    }
+
+    // Queen-side castling: e1c1 or e8c8.
+    if (game.canCastleQueenSide(color)
+            && isCorrectRook(board, 0, homeRank, color)
+            && board.isEmpty(new Position(1, homeRank))
+            && board.isEmpty(new Position(2, homeRank))
+            && board.isEmpty(new Position(3, homeRank))
+            && !isAttacked(board, new Position(3, homeRank), opponent)
+            && !isAttacked(board, new Position(2, homeRank), opponent)) {
+
+        moves.add(Move.castle(
+                kingFrom,
+                new Position(2, homeRank),
+                king,
+                false
+        ));
+    }
+
+    return moves;
+}
+
+private static boolean isCorrectRook(
+        Board board,
+        int file,
+        int rank,
+        Color color) {
+
+    Piece rook = board.pieceAt(new Position(file, rank));
+
+    return rook != null
+            && rook.color() == color
+            && rook.type() == PieceType.ROOK;
 }
 
 
